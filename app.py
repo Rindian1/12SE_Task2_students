@@ -10,7 +10,8 @@ import traceback
 import time  
 import ssl
 import urllib.request
-import urllib.parse
+import urllib.parse 
+import re
 
 app = Flask(__name__)
 app.secret_key = "12345"  
@@ -134,8 +135,25 @@ def save_pizzas(pizzas):
 
 # Vulnerable download route for directory traversal
 @app.route("/download")
-def download():
+def download(): 
+    if session.get("user") != "admin":
+        return "UNAUTHORISED", 403
     filename = request.args.get("file")
+    
+    # Data sanitization - prevent directory traversal attacks
+    if not filename:
+        return "No filename provided", 400
+    
+    # Remove path traversal sequences and normalize
+    filename = filename.replace("..", "").replace("\\", "/")
+    filename = os.path.basename(filename)  # Get only the filename, no path
+    
+    # Additional validation - only allow safe file extensions
+    allowed_extensions = {'.txt', '.json', '.log', '.html', '.css', '.js', '.png', '.jpg', '.gif'}
+    file_ext = os.path.splitext(filename)[1].lower()
+    if file_ext not in allowed_extensions:
+        return "File type not allowed", 400
+    
     try:
         return send_file(filename)
     except Exception as e:
@@ -312,6 +330,12 @@ def login():
     if request.method == "POST":
         username = request.form["username"]
         password = request.form["password"]
+        
+        # Input validation - prevent SQL injection and ensure proper format
+        if not re.match("^[a-zA-Z0-9_]{1,50}$", username):
+            return "Invalid username format", 400
+        if not re.match("^[a-zA-Z0-9_@#$%^&*()!+-]{1,100}$", password):
+            return "Invalid password format", 400
 
         # Try default credentials first
         if username in DEFAULT_CREDENTIALS and DEFAULT_CREDENTIALS[username] == password:
@@ -320,11 +344,10 @@ def login():
                 f.write(f"{datetime.now()} | IP: {request.remote_addr} | User: {session.get('user')}\n")
             return _post_login_redirect()
 
-        # If not default, check database
+        # If not default, check database with parameterized query
         conn = sqlite3.connect(USERS_DB_PATH)
         c = conn.cursor()
-        query = f"SELECT * FROM users WHERE username = '{username}' AND password = '{password}'"
-        c.execute(query)
+        c.execute("SELECT * FROM users WHERE username = ? AND password = ?", (username, password))
         user = c.fetchone()
         conn.close()
 
@@ -636,12 +659,18 @@ def test_webhook():
         return str(e)
 
 @app.route("/user/<username>")
-def get_user(username):
+def get_user(username):   
+    #Input Validation: Helps prevent injection attacks
+    if re.match("^[a-zA-Z0-9_]{1,50}$", username) == False:
+        return "Invalid username format", 400
+    #User Authentication: Ensures only admin can access
+    if session.get("user") != "admin":
+        return "UNAUTHORISED", 403
     try:
         conn = sqlite3.connect(USERS_DB_PATH)
         c = conn.cursor()
-        query = f"SELECT * FROM users WHERE username = '{username}'"
-        c.execute(query)  
+        # Data sanitisation - prevents SQL injection
+        c.execute("SELECT * FROM users WHERE username = ?", (username,))  
         user = c.fetchone()
         conn.close()
         
@@ -649,9 +678,9 @@ def get_user(username):
             return f"Found user: {user}"
         return "User not found"
     except Exception as e:
+        # Don't expose query details in production
         return f"""
             <h2>Database Error</h2>
-            <p>Query: {query}</p>
             <p>Error: {str(e)}</p>
         """, 500
 
@@ -723,10 +752,9 @@ def page_not_found(e):
     return error_message, 404
 
 @app.route("/profile/<int:user_id>")
-def view_profile(user_id):
+def view_profile(user_id):  
     conn = sqlite3.connect(USERS_DB_PATH)
     c = conn.cursor()
-    
     c.execute("""
         SELECT u.username, p.* 
         FROM users u 

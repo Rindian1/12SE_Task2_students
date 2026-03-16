@@ -138,7 +138,7 @@ Keep it short and realistic.
 - If unsafe characters/data exist, how will you make it safe to store or show? (escape/encode/filter)
 
 #### 11c) Access control / auth checks (if relevant)
-- If this is an access issue (e.g., IDOR/admin-only), what server-side permission/ownership checks would you add?
+- If this is an access issue (e.g., IDOR/admin-only), what server-side permission/ownership checks would you add
 
 Examples:
 - “Enforce ownership checks on `/order/<id>` so users can only access their own orders.”
@@ -163,7 +163,7 @@ List 5–10 bullet points summarising the most important fixes.
 # Part D — Appendix (optional)
 
 Include any extra evidence here:
-- copied HTTP requests
+- copied HTTP requests 
 - extra screenshots
 - DB screenshots (tables/rows)
 
